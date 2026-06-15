@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>خوارزميتك الخفية</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;800;900&family=Tajawal:wght@300;400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0d1117;
+    --ink-2:#11161d;
+    --parchment:#f3eee3;
+    --parchment-dim:#a8a195;
+    --amber:#e8a23d;
+    --amber-dim:#5b4526;
+    --teal:#5fb3b3;
+    --line:#262c35;
+    --danger:#c97b63;
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box;}
+
+  html,body{
+    background:var(--ink);
+    color:var(--parchment);
+    font-family:'Tajawal',sans-serif;
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+
+  body{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+    position:relative;
+  }
+
+  /* ===== Ambient background grid ===== */
+  .bg-grid{
+    position:fixed;
+    inset:0;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size:64px 64px;
+    opacity:0.18;
+    z-index:0;
+    mask-image: radial-gradient(circle at 50% 40%, rgba(0,0,0,0.9) 0%, transparent 75%);
+  }
+
+  .bg-glow{
+    position:fixed;
+    top:-20%;
+    right:-10%;
+    width:60vw;
+    height:60vw;
+    background:radial-gradient(circle, rgba(232,162,61,0.10) 0%, transparent 65%);
+    z-index:0;
+    pointer-events:none;
+  }
+
+  /* ===== App shell ===== */
+  .app{
+    position:relative;
+    z-index:1;
+    width:100%;
+    max-width:680px;
+    min-height:600px;
+    display:flex;
+    flex-direction:column;
+  }
+
+  /* ===== Neural thread (signature progress element) ===== */
+  .thread{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    margin-bottom:48px;
+    direction:ltr;
+  }
+  .thread-seg{
+    flex:1;
+    height:2px;
+    background:var(--line);
+    position:relative;
+    border-radius:2px;
+    overflow:hidden;
+  }
+  .thread-seg::after{
+    content:'';
+    position:absolute;
+    inset:0;
+    background:linear-gradient(90deg, var(--amber), var(--teal));
+    transform:scaleX(0);
+    transform-origin:left;
+    transition:transform 0.8s cubic-bezier(.65,0,.35,1);
+  }
+  .thread-seg.done::after{transform:scaleX(1);}
+  .thread-seg.active::after{
+    transform:scaleX(1);
+    animation:pulse-line 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse-line{
+    0%,100%{opacity:1;}
+    50%{opacity:0.4;}
+  }
+  .thread-label{
+    font-family:'Space Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.05em;
+    color:var(--parchment-dim);
+    white-space:nowrap;
+    direction:rtl;
+  }
+
+  /* ===== Stage label (eyebrow) ===== */
+  .stage-eyebrow{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    color:var(--teal);
+    letter-spacing:0.15em;
+    text-transform:uppercase;
+    margin-bottom:14px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    opacity:0;
+    animation:fade-up 0.6s ease forwards;
+    animation-delay:0.05s;
+  }
+  .stage-eyebrow::before{
+    content:'';
+    display:inline-block;
+    width:8px;height:8px;
+    border-radius:50%;
+    background:var(--teal);
+    box-shadow:0 0 12px var(--teal);
+  }
+
+  /* ===== Question card ===== */
+  .card{
+    background:var(--ink-2);
+    border:1px solid var(--line);
+    border-radius:18px;
+    padding:40px 36px;
+    box-shadow:0 30px 60px -30px rgba(0,0,0,0.6);
+  }
+
+  .q-title{
+    font-family:'Cairo',sans-serif;
+    font-weight:800;
+    font-size:clamp(22px, 4vw, 30px);
+    line-height:1.6;
+    margin-bottom:8px;
+    opacity:0;
+    animation:fade-up 0.6s ease forwards;
+    animation-delay:0.12s;
+  }
+
+  .q-sub{
+    font-size:14px;
+    color:var(--parchment-dim);
+    margin-bottom:28px;
+    line-height:1.9;
+    opacity:0;
+    animation:fade-up 0.6s ease forwards;
+    animation-delay:0.18s;
+  }
+
+  .transition-note{
+    font-family:'Cairo',sans-serif;
+    font-style:normal;
+    font-size:15px;
+    color:var(--amber);
+    line-height:2;
+    border-right:2px solid var(--amber-dim);
+    padding-right:16px;
+    margin-bottom:28px;
+    opacity:0;
+    animation:fade-up 0.6s ease forwards;
+    animation-delay:0.1s;
+  }
+
+  /* ===== Options ===== */
+  .options{
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+
+  .option{
+    background:transparent;
+    border:1px solid var(--line);
+    color:var(--parchment);
+    font-family:'Tajawal',sans-serif;
+    font-size:16px;
+    font-weight:400;
+    text-align:right;
+    padding:18px 20px;
+    border-radius:12px;
+    cursor:pointer;
+    transition:border-color 0.25s ease, background 0.25s ease, transform 0.15s ease;
+    line-height:1.7;
+    opacity:0;
+    animation:fade-up 0.6s ease forwards;
+    position:relative;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+  }
+  .option .num{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    color:var(--parchment-dim);
+    flex-shrink:0;
+    border:1px solid var(--line);
+    border-radius:6px;
+    width:28px;height:28px;
+    display:flex;align-items:center;justify-content:center;
+    transition:border-color 0.25s ease, color 0.25s ease;
+  }
+
+  .option:hover{
+    border-color:var(--amber);
+    background:rgba(232,162,61,0.05);
+    transform:translateX(-4px);
+  }
+  .option:hover .num{
+    border-color:var(--amber);
+    color:var(--amber);
+  }
+  .option:focus-visible{
+    outline:2px solid var(--teal);
+    outline-offset:2px;
+  }
+  .option.selected{
+    border-color:var(--teal);
+    background:rgba(95,179,179,0.08);
+  }
+  .option.selected .num{
+    border-color:var(--teal);
+    color:var(--teal);
+    background:var(--teal);
+    color:var(--ink);
+  }
+
+  /* staggered entrance */
+  .option:nth-child(1){animation-delay:0.22s;}
+  .option:nth-child(2){animation-delay:0.28s;}
+  .option:nth-child(3){animation-delay:0.34s;}
+  .option:nth-child(4){animation-delay:0.40s;}
+
+  @keyframes fade-up{
+    from{opacity:0; transform:translateY(14px);}
+    to{opacity:1; transform:translateY(0);}
+  }
+
+  /* ===== Nav ===== */
+  .nav{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-top:32px;
+  }
+  .nav-back{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    color:var(--parchment-dim);
+    background:none;
+    border:none;
+    cursor:pointer;
+    letter-spacing:0.05em;
+    transition:color 0.2s ease;
+  }
+  .nav-back:hover{color:var(--parchment);}
+  .nav-back:disabled{opacity:0;pointer-events:none;}
+
+  .next-btn{
+    font-family:'Cairo',sans-serif;
+    font-weight:700;
+    font-size:15px;
+    background:var(--amber);
+    color:var(--ink);
+    border:none;
+    padding:14px 32px;
+    border-radius:10px;
+    cursor:pointer;
+    transition:filter 0.2s ease, transform 0.15s ease, opacity 0.2s ease;
+    opacity:0;
+    pointer-events:none;
+  }
+  .next-btn.ready{
+    opacity:1;
+    pointer-events:auto;
+  }
+  .next-btn:hover{filter:brightness(1.1);}
+  .next-btn:active{transform:scale(0.97);}
+
+  /* ===== Intro & Outro screens ===== */
+  .screen{
+    text-align:center;
+    padding:20px 8px;
+  }
+  .screen-eyebrow{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    color:var(--teal);
+    letter-spacing:0.25em;
+    text-transform:uppercase;
+    margin-bottom:24px;
+    opacity:0;
+    animation:fade-up 0.6s ease forwards;
+  }
+  .screen-title{
+    font-family:'Cairo',sans-serif;
+    font-weight:900;
+    font-size:clamp(36px, 8vw, 58px);
+    line-height:1.25;
+    margin-bottom:20px;
+    background:linear-gradient(135deg, var(--parchment) 40%, var(--amber) 100%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    opacity:0;
+    animation:fade-up 0.7s ease forwards;
+    animation-delay:0.1s;
+  }
+  .screen-desc{
+    font-size:17px;
+    line-height:2;
+    color:var(--parchment-dim);
+    max-width:480px;
+    margin:0 auto 36px;
+    opacity:0;
+    animation:fade-up 0.7s ease forwards;
+    animation-delay:0.2s;
+  }
+  .start-btn{
+    font-family:'Cairo',sans-serif;
+    font-weight:800;
+    font-size:18px;
+    background:var(--amber);
+    color:var(--ink);
+    border:none;
+    padding:18px 48px;
+    border-radius:12px;
+    cursor:pointer;
+    transition:filter 0.2s ease, transform 0.15s ease, box-shadow 0.3s ease;
+    box-shadow:0 0 0 0 rgba(232,162,61,0.5);
+    opacity:0;
+    animation:fade-up 0.7s ease forwards, glow-pulse 2.5s ease-in-out infinite;
+    animation-delay:0.3s, 1.5s;
+  }
+  .start-btn:hover{filter:brightness(1.08); transform:translateY(-2px);}
+  @keyframes glow-pulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(232,162,61,0.35);}
+    50%{box-shadow:0 0 0 14px rgba(232,162,61,0);}
+  }
+  .meta-row{
+    display:flex;
+    gap:28px;
+    justify-content:center;
+    margin-top:40px;
+    flex-wrap:wrap;
+    opacity:0;
+    animation:fade-up 0.7s ease forwards;
+    animation-delay:0.4s;
+  }
+  .meta-item{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    color:var(--parchment-dim);
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    align-items:center;
+  }
+  .meta-item b{
+    font-size:18px;
+    color:var(--parchment);
+    font-family:'Cairo',sans-serif;
+  }
+
+  /* ===== Loading / decoding screen ===== */
+  .decode-wrap{
+    text-align:center;
+    padding:60px 20px;
+  }
+  .decode-title{
+    font-family:'Cairo',sans-serif;
+    font-weight:800;
+    font-size:22px;
+    margin-bottom:32px;
+    color:var(--parchment-dim);
+  }
+  .decode-line{
+    font-family:'Space Mono', monospace;
+    font-size:13px;
+    color:var(--teal);
+    margin-bottom:14px;
+    opacity:0;
+    text-align:right;
+    direction:ltr;
+  }
+  .decode-line.show{
+    animation:fade-up 0.4s ease forwards;
+  }
+  .decode-bar{
+    margin-top:40px;
+    height:4px;
+    background:var(--line);
+    border-radius:4px;
+    overflow:hidden;
+  }
+  .decode-bar-fill{
+    height:100%;
+    width:0%;
+    background:linear-gradient(90deg, var(--teal), var(--amber));
+    transition:width 2.6s cubic-bezier(.4,0,.2,1);
+  }
+
+  /* ===== Report screen ===== */
+  .report{
+    opacity:0;
+    animation:fade-up 0.8s ease forwards;
+  }
+  .report-tag{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    color:var(--teal);
+    letter-spacing:0.2em;
+    text-transform:uppercase;
+    margin-bottom:18px;
+    text-align:center;
+  }
+  .report-name{
+    font-family:'Cairo',sans-serif;
+    font-weight:900;
+    font-size:clamp(28px,6vw,42px);
+    text-align:center;
+    margin-bottom:8px;
+    color:var(--amber);
+  }
+  .report-tagline{
+    text-align:center;
+    color:var(--parchment-dim);
+    font-size:15px;
+    margin-bottom:36px;
+    font-style:italic;
+  }
+  .report-block{
+    background:var(--ink-2);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:28px 28px;
+    margin-bottom:20px;
+  }
+  .report-block-label{
+    font-family:'Space Mono', monospace;
+    font-size:11px;
+    color:var(--teal);
+    letter-spacing:0.15em;
+    text-transform:uppercase;
+    margin-bottom:14px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .report-block-label::before{
+    content:'';
+    width:18px;height:1px;
+    background:var(--teal);
+  }
+  .report-block p{
+    font-size:16px;
+    line-height:2;
+    color:var(--parchment);
+  }
+  .report-block.advice{
+    border-color:var(--amber-dim);
+    background:linear-gradient(135deg, rgba(232,162,61,0.06), rgba(232,162,61,0.01));
+  }
+  .report-block.advice .report-block-label{color:var(--amber);}
+  .report-block.advice .report-block-label::before{background:var(--amber);}
+  .report-block.question{
+    border-color:var(--line);
+    text-align:center;
+  }
+  .report-block.question p{
+    font-family:'Cairo',sans-serif;
+    font-weight:700;
+    font-size:18px;
+    color:var(--parchment);
+    line-height:1.9;
+  }
+  .report-block.question .report-block-label{justify-content:center;}
+  .report-block.question .report-block-label::before{display:none;}
+
+  .restart-btn{
+    display:block;
+    margin:36px auto 0;
+    font-family:'Space Mono', monospace;
+    font-size:13px;
+    color:var(--parchment-dim);
+    background:none;
+    border:1px solid var(--line);
+    padding:12px 28px;
+    border-radius:10px;
+    cursor:pointer;
+    transition:border-color 0.2s ease, color 0.2s ease;
+  }
+  .restart-btn:hover{
+    border-color:var(--teal);
+    color:var(--teal);
+  }
+
+  .hidden{display:none !important;}
+
+  @media (max-width:520px){
+    .card{padding:28px 22px;}
+    .thread{margin-bottom:36px;}
+    .screen-title{font-size:32px;}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important;}
+  }
+
+  /* ===== Researcher access ===== */
+  .researcher-toggle{
+    position:fixed;
+    bottom:18px;
+    left:18px;
+    z-index:5;
+    width:38px;height:38px;
+    border-radius:50%;
+    background:var(--ink-2);
+    border:1px solid var(--line);
+    color:var(--parchment-dim);
+    font-size:16px;
+    cursor:pointer;
+    transition:color 0.2s ease, border-color 0.2s ease, transform 0.3s ease;
+    opacity:0.5;
+  }
+  .researcher-toggle:hover{
+    color:var(--teal);
+    border-color:var(--teal);
+    opacity:1;
+    transform:rotate(35deg);
+  }
+
+  .researcher-overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(8,10,14,0.85);
+    backdrop-filter:blur(6px);
+    z-index:50;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+  }
+  .researcher-panel{
+    background:var(--ink-2);
+    border:1px solid var(--line);
+    border-radius:18px;
+    padding:36px;
+    width:100%;
+    max-width:640px;
+    max-height:88vh;
+    overflow-y:auto;
+    box-shadow:0 30px 80px -30px rgba(0,0,0,0.7);
+    position:relative;
+  }
+
+  .dash-lock{
+    text-align:center;
+    padding:20px 8px;
+  }
+  .dash-title{
+    font-family:'Cairo',sans-serif;
+    font-weight:800;
+    font-size:24px;
+    margin-bottom:12px;
+    text-align:center;
+  }
+  .dash-sub{
+    font-size:14px;
+    color:var(--parchment-dim);
+    line-height:1.9;
+    margin-bottom:24px;
+    text-align:center;
+  }
+  .dash-input{
+    width:100%;
+    background:var(--ink);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:14px 16px;
+    color:var(--parchment);
+    font-family:'Space Mono', monospace;
+    font-size:15px;
+    text-align:center;
+    margin-bottom:16px;
+    letter-spacing:0.2em;
+  }
+  .dash-input:focus{outline:none; border-color:var(--teal);}
+  .dash-btn{
+    width:100%;
+    animation:none !important;
+    opacity:1 !important;
+  }
+  .dash-error{
+    color:var(--danger);
+    font-size:13px;
+    margin-top:14px;
+    font-family:'Space Mono', monospace;
+  }
+
+  .researcher-close{
+    position:absolute;
+    top:18px;
+    left:18px;
+    background:none;
+    border:none;
+    color:var(--parchment-dim);
+    font-family:'Space Mono', monospace;
+    font-size:13px;
+    cursor:pointer;
+    transition:color 0.2s ease;
+  }
+  .researcher-close:hover{color:var(--parchment);}
+
+  .dash-header{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    margin-bottom:28px;
+    padding-left:80px;
+  }
+
+  .dash-stats{
+    display:grid;
+    grid-template-columns:repeat(3, 1fr);
+    gap:12px;
+    margin-bottom:28px;
+  }
+  .dash-stat{
+    background:var(--ink);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:18px 14px;
+    text-align:center;
+  }
+  .dash-stat b{
+    display:block;
+    font-family:'Cairo',sans-serif;
+    font-weight:800;
+    font-size:28px;
+    color:var(--amber);
+    margin-bottom:4px;
+  }
+  .dash-stat span{
+    font-family:'Space Mono', monospace;
+    font-size:11px;
+    color:var(--parchment-dim);
+    letter-spacing:0.05em;
+  }
+
+  .dash-block{
+    background:var(--ink);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:22px;
+    margin-bottom:24px;
+  }
+  .dash-bars{
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+  .dash-bar-row{
+    display:flex;
+    align-items:center;
+    gap:14px;
+  }
+  .dash-bar-label{
+    width:120px;
+    font-size:13px;
+    flex-shrink:0;
+    text-align:right;
+  }
+  .dash-bar-track{
+    flex:1;
+    height:10px;
+    background:var(--line);
+    border-radius:6px;
+    overflow:hidden;
+  }
+  .dash-bar-fill{
+    height:100%;
+    background:linear-gradient(90deg, var(--teal), var(--amber));
+    border-radius:6px;
+    transition:width 0.8s ease;
+    width:0%;
+  }
+  .dash-bar-count{
+    width:54px;
+    flex-shrink:0;
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    color:var(--parchment-dim);
+    text-align:left;
+  }
+
+  .dash-actions{
+    display:flex;
+    align-items:center;
+    gap:18px;
+    flex-wrap:wrap;
+    margin-bottom:18px;
+  }
+  .dash-actions .next-btn{
+    opacity:1;
+    pointer-events:auto;
+    flex-shrink:0;
+  }
+  .dash-danger{color:var(--danger) !important;}
+  .dash-danger:hover{color:#e89282 !important;}
+
+  .dash-note{
+    font-size:12px;
+    color:var(--parchment-dim);
+    line-height:1.9;
+    border-top:1px solid var(--line);
+    padding-top:16px;
+  }
+
+  @media (max-width:520px){
+    .card{padding:28px 22px;}
+    .thread{margin-bottom:36px;}
+    .screen-title{font-size:32px;}
+    .dash-stats{grid-template-columns:1fr 1fr;}
+    .dash-header{padding-left:0; flex-direction:column; gap:36px;}
+    .dash-bar-label{width:90px; font-size:12px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+<div class="bg-glow"></div>
+
+<button id="researcher-toggle" class="researcher-toggle" title="لوحة الباحث">⚙</button>
+
+<div class="app">
+
+  <!-- ============ INTRO ============ -->
+  <section id="screen-intro" class="screen">
+    <div class="screen-eyebrow">تجربة تفاعلية · 5 دقائق</div>
+    <h1 class="screen-title">خوارزميتك<br>الخفية</h1>
+    <p class="screen-desc">
+      ماذا لو حلّل ذكاء اصطناعي إجاباتك الصادقة عن نفسك،
+      وكشف لك نمطاً في تفكيرك لم تلاحظه من قبل؟
+      <br><br>
+      لا توجد إجابات صحيحة أو خاطئة هنا — فقط أنت، وخمس مراحل،
+      وفي النهاية: تقرير شخصي يخصّك وحدك.
+    </p>
+    <button class="start-btn" id="btn-start">ابدأ التحليل</button>
+    <div class="meta-row">
+      <div class="meta-item"><b>٥</b>مراحل</div>
+      <div class="meta-item"><b>١٢</b>سؤالاً</div>
+      <div class="meta-item"><b>١</b>تقرير شخصي</div>
+    </div>
+  </section>
+
+  <!-- ============ SURVEY ============ -->
+  <section id="screen-survey" class="hidden">
+    <div class="thread" id="thread"></div>
+    <div class="card">
+      <div class="stage-eyebrow" id="stage-label"></div>
+      <div id="transition-note" class="transition-note hidden"></div>
+      <h2 class="q-title" id="q-title"></h2>
+      <p class="q-sub" id="q-sub"></p>
+      <div class="options" id="options"></div>
+      <div class="nav">
+        <button class="nav-back" id="btn-back">← السابق</button>
+        <button class="next-btn" id="btn-next">التالي</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DECODING ============ -->
+  <section id="screen-decode" class="hidden">
+    <div class="decode-wrap">
+      <div class="decode-title">جارٍ تحليل أنماطك...</div>
+      <div id="decode-lines"></div>
+      <div class="decode-bar"><div class="decode-bar-fill" id="decode-fill"></div></div>
+    </div>
+  </section>
+
+  <!-- ============ REPORT ============ -->
+  <section id="screen-report" class="hidden">
+    <div class="report">
+      <div class="report-tag">// تقرير الخوارزمية الشخصي</div>
+      <div class="report-name" id="rep-name"></div>
+      <div class="report-tagline" id="rep-tagline"></div>
+
+      <div class="report-block">
+        <div class="report-block-label">النمط المكتشف</div>
+        <p id="rep-pattern"></p>
+      </div>
+
+      <div class="report-block advice">
+        <div class="report-block-label">نصيحة هذا الأسبوع</div>
+        <p id="rep-advice"></p>
+      </div>
+
+      <div class="report-block question">
+        <div class="report-block-label">سؤال يبقى معك</div>
+        <p id="rep-question"></p>
+      </div>
+
+      <button class="restart-btn" id="btn-restart">إعادة التجربة من جديد</button>
+    </div>
+  </section>
+
+</div>
+
+<!-- ============ RESEARCHER DASHBOARD (overlay) ============ -->
+<div id="researcher-overlay" class="researcher-overlay hidden">
+  <div class="researcher-panel">
+
+    <!-- Lock screen -->
+    <div id="dash-lock" class="dash-lock">
+      <div class="screen-eyebrow" style="justify-content:center;">منطقة الباحث</div>
+      <h2 class="dash-title">رمز الوصول</h2>
+      <p class="dash-sub">هذه اللوحة مخصصة لصاحب الاستبيان فقط لعرض الإحصائيات وتصدير البيانات.</p>
+      <input id="dash-pass" class="dash-input" type="password" placeholder="ادخل الرمز" autocomplete="off">
+      <button id="dash-unlock" class="start-btn dash-btn">دخول</button>
+      <p id="dash-error" class="dash-error hidden">الرمز غير صحيح</p>
+      <button id="dash-close-lock" class="researcher-close">إغلاق ✕</button>
+    </div>
+
+    <!-- Dashboard content -->
+    <div id="dash-content" class="hidden">
+      <div class="dash-header">
+        <div>
+          <div class="screen-eyebrow">لوحة الباحث</div>
+          <h2 class="dash-title">نتائج "خوارزميتك الخفية"</h2>
+        </div>
+        <button id="dash-close" class="researcher-close">إغلاق ✕</button>
+      </div>
+
+      <div class="dash-stats" id="dash-stats"></div>
+
+      <div class="dash-block">
+        <div class="report-block-label">توزيع الأنماط بين المشاركين</div>
+        <div id="dash-bars" class="dash-bars"></div>
+      </div>
+
+      <div class="dash-actions">
+        <button id="dash-export" class="next-btn ready">⬇ تصدير ملف Excel (CSV)</button>
+        <button id="dash-refresh" class="nav-back">↻ تحديث البيانات</button>
+        <button id="dash-clear" class="nav-back dash-danger">حذف جميع البيانات</button>
+      </div>
+
+      <p class="dash-note">
+        البيانات مجهولة بالكامل — لا تحتوي على أسماء أو بريد إلكتروني أو أي معرّف شخصي،
+        فقط رقم تسلسلي عشوائي وإجابات الاستبيان.
+      </p>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ======================================================
+   DATA MODEL
+   كل سؤال يحمل خيارات، وكل خيار يحمل "وزن" لأبعاد الشخصية:
+   A = المُنجِز القلق (Anxious Achiever)
+   B = الباحث الهارب (The Escapist Seeker)
+   C = الملاحظ المنعزل (The Quiet Observer)
+   D = المثالي المتأمل (The Reflective Idealist)
+====================================================== */
+
+const STAGES = [
+  {
+    id: 1,
+    label: "المرحلة ١ — بصمتك الرقمية",
+    questions: [
+      {
+        title: "لو فحص أحدهم سجل بحثك على Google لآخر شهر دون أن يعرف أي شيء عنك، ما أول 3 كلمات سيكتبها لوصفك؟",
+        sub: "أجب بأول ما يخطر في بالك، دون تفكير طويل.",
+        options: [
+          { text: "شخص يخطط لكل شيء بدقة، حتى الراحة", w: {A:2, D:1} },
+          { text: "شخص يبحث عن إلهام أو هروب", w: {B:2, D:1} },
+          { text: "شخص فضولي يقرأ عن كل شيء وأي شيء", w: {C:2, D:1} },
+          { text: "شخص يحاول فهم نفسه أكثر من العالم", w: {D:2, C:1} },
+        ]
+      },
+      {
+        title: "متى آخر مرة فتحت تطبيقاً 'فقط لأنك شعرت بالملل'، لا لحاجة فعلية؟",
+        sub: "",
+        options: [
+          { text: "اليوم، وربما أكثر من مرة", w: {B:2, A:1} },
+          { text: "منذ يوم أو يومين", w: {B:1, C:1} },
+          { text: "لا أتذكر — أحاول تجنب ذلك", w: {A:2, D:1} },
+          { text: "دائماً، لكنني لا أشعر بالذنب حياله", w: {C:2, B:1} },
+        ]
+      },
+      {
+        title: "لو حُذفت كل إشعارات هاتفك لمدة أسبوع كامل، ما أول شيء ستفتقده؟",
+        sub: "",
+        options: [
+          { text: "متابعة آخر الأخبار والمستجدات", w: {A:1, C:2} },
+          { text: "الشعور بأنني 'مطلوب' من أحد", w: {B:2, A:1} },
+          { text: "لا شيء — قد يكون الأمر مريحاً", w: {D:2} },
+          { text: "محادثاتي مع أشخاص معينين", w: {C:1, D:1} },
+        ]
+      },
+    ]
+  },
+  {
+    id: 2,
+    label: "المرحلة ٢ — قرارات بلا تفكير",
+    questions: [
+      {
+        title: "لو طلبت من مساعد ذكاء اصطناعي أن 'يتصرف مثلك' ليوم كامل، أي قرار ستخاف أن يتخذه بشكل خاطئ؟",
+        sub: "",
+        options: [
+          { text: "أن يوافق على طلب كان يجب أن يرفضه", w: {A:2, D:1} },
+          { text: "أن يختار الراحة بدل الإنجاز", w: {A:2, B:1} },
+          { text: "أن يبدو 'طبيعياً جداً' وأحد يلاحظ أنه ليس أنا", w: {C:2} },
+          { text: "أن يكون صادقاً جداً مع شخص لا يريد الصدق منه", w: {D:2, C:1} },
+        ]
+      },
+      {
+        title: "في اجتماع أو محادثة جماعية، متى تشعر أنك 'حاضر جسدياً فقط'؟",
+        sub: "",
+        options: [
+          { text: "عندما يتكرر نقاش لم يصل إلى نتيجة", w: {A:1, D:1} },
+          { text: "عندما يكون الموضوع لا يهمني شخصياً", w: {B:2} },
+          { text: "أكون حاضراً دائماً، أراقب أكثر مما أتكلم", w: {C:2} },
+          { text: "عندما أشعر أن أفكاري لن تُسمع بشكل حقيقي", w: {D:2, C:1} },
+        ]
+      },
+      {
+        title: "لو كان لديك زر يمكنك الضغط عليه لتجنب مهمة واحدة فقط أسبوعياً دون عواقب، أي نوع مهام ستختار؟",
+        sub: "",
+        options: [
+          { text: "مهام إدارية ممِلة (إيميلات، أوراق، تنظيم)", w: {A:1, B:1} },
+          { text: "مواقف اجتماعية تتطلب طاقة كبيرة", w: {C:2} },
+          { text: "قرارات تتطلب مواجهة شخص ما", w: {D:2, A:1} },
+          { text: "أي شيء له موعد نهائي ضيق", w: {B:2, A:1} },
+        ]
+      },
+    ]
+  },
+  {
+    id: 3,
+    label: "المرحلة ٣ — النقطة العمياء",
+    transition: "الأسئلة القادمة أعمق قليلاً... لا توجد إجابة صحيحة أو خاطئة، فقط كن صادقاً مع نفسك للحظة.",
+    questions: [
+      {
+        title: "لو وصف صديق مقرب 'أكبر عيب' فيك بصدق تام دون أن يجرح شعورك، ما الذي تتوقع أنه سيقوله؟",
+        sub: "",
+        options: [
+          { text: "أنني أضع على نفسي معايير لا يطبّقها أحد سواي", w: {A:2, D:1} },
+          { text: "أنني أهرب من المواجهة بطرق غير مباشرة", w: {B:2, C:1} },
+          { text: "أنني أبدو بارداً أو بعيداً وأنا لست كذلك", w: {C:2} },
+          { text: "أنني أفكر كثيراً قبل أن أتصرف، حتى يفوتني الوقت", w: {D:2, A:1} },
+        ]
+      },
+      {
+        title: "ماذا لو اكتشفت أن من حولك يرون فيك صفة لا تراها أنت — هل تتوقع أنها صفة إيجابية فاتتك، أم صفة سلبية تتجنب رؤيتها؟",
+        sub: "",
+        options: [
+          { text: "صفة إيجابية — أنا لا أعطي نفسي حقها", w: {D:2, C:1} },
+          { text: "صفة سلبية — أعرفها لكن أتجاهلها", w: {A:2} },
+          { text: "لا أعرف، وهذا بالضبط ما يقلقني", w: {C:2, B:1} },
+          { text: "كلاهما — الناس يرون أكثر من جانب واحد فينا", w: {D:1, B:1} },
+        ]
+      },
+      {
+        title: "متى آخر مرة قلت 'أنا بخير' وكنت تعني عكس ذلك تماماً؟",
+        sub: "",
+        options: [
+          { text: "اليوم أو هذا الأسبوع", w: {B:2, A:1} },
+          { text: "في موقف لم أرد فيه أن أُثقل على أحد", w: {D:2, C:1} },
+          { text: "كثيراً، لدرجة أنها أصبحت عادة", w: {A:2, B:1} },
+          { text: "نادراً — أفضّل الصمت على القول الناقص", w: {C:2} },
+        ]
+      },
+    ]
+  },
+  {
+    id: 4,
+    label: "المرحلة ٤ — محادثة مع المستقبل",
+    questions: [
+      {
+        title: "لو أرسلت لك 'نسخة منك بعد 5 سنوات' رسالة واحدة فقط، ما محتواها المتوقع؟",
+        sub: "",
+        options: [
+          { text: "تحذير: 'أنت تركض كثيراً، وستفوّت أشياء مهمة'", w: {A:2, D:1} },
+          { text: "تشجيع: 'استمر، الأمور تتحسن أكثر مما تتخيل'", w: {D:2, B:1} },
+          { text: "اعتراف: 'لم تتغير كثيراً، وهذا ليس سيئاً'", w: {C:2} },
+          { text: "سؤال: 'هل ما زلت تؤجل الشيء نفسه؟'", w: {B:2, A:1} },
+        ]
+      },
+      {
+        title: "لو حلّل ذكاء اصطناعي قراراتك في آخر سنة وقال: 'أنت تكرر نمطاً معيناً دون أن تلاحظ' — ما هو هذا النمط في رأيك؟",
+        sub: "",
+        options: [
+          { text: "أبدأ بحماس كبير ثم أفقد الزخم في المنتصف", w: {B:2, A:1} },
+          { text: "أختار الأمان دائماً، حتى لو لم أكن مقتنعاً به", w: {A:2, C:1} },
+          { text: "أعتني بالآخرين أكثر مما أعتني بنفسي", w: {D:2, C:1} },
+          { text: "أفكر كثيراً، وأنفّذ أقل من تفكيري", w: {D:2, B:1} },
+        ]
+      },
+      {
+        title: "لو كان عليك التخلي عن عادة واحدة فقط غداً صباحاً، أي عادة ستكون 'الأسهل' للتخلي عنها؟",
+        sub: "وأي عادة أخرى تعرف أنها 'الأصعب' ولن تختارها؟",
+        options: [
+          { text: "الأسهل: تأجيل المهام الصغيرة — الأصعب: التحقق المستمر من الهاتف", w: {B:2} },
+          { text: "الأسهل: السهر المتأخر — الأصعب: العمل بلا توقف", w: {A:2} },
+          { text: "الأسهل: تجنب التخطيط — الأصعب: تجنب التفكير الزائد", w: {D:2} },
+          { text: "الأسهل: الانعزال أثناء الضغط — الأصعب: عدم إخفاء مشاعري", w: {C:2} },
+        ]
+      },
+    ]
+  },
+];
+
+/* ======================================================
+   RESULT PROFILES
+====================================================== */
+const PROFILES = {
+  A: {
+    name: "المُنجِز القلق",
+    tagline: "“النجاح بالنسبة لك ليس هدفاً... بل طريقة لتشعر بالأمان.”",
+    pattern: "تُظهر إجاباتك أنك تضع على نفسك معايير أعلى من أي معيار خارجي مفروض عليك. تُنجز الكثير، لكن الإنجاز نادراً ما يمنحك راحة حقيقية — لأن عقلك ينتقل فوراً إلى \"المهمة القادمة\". هذا النمط جعلك موثوقاً ومنتجاً، لكنه أيضاً يجعل \"التوقف\" يبدو كخطر، وليس كحاجة.",
+    advice: "جرّب هذا الأسبوع: اختر مهمة واحدة فقط وأنجزها بمعيار \"جيد كافٍ\" بدلاً من \"الأفضل ممكن\". لاحظ ما يحدث — هل تنهار الأمور فعلاً، أم أن المعيار كان أعلى مما يحتاجه الموقف؟",
+    question: "لو أن \"جيد كافٍ\" كان مقبولاً في موقف واحد فقط هذا الأسبوع... أي موقف ستختاره؟",
+  },
+  B: {
+    name: "الباحث الهارب",
+    tagline: "“لا تهرب من شيء بعينه... بل من الثبات في مكان واحد طويلاً.”",
+    pattern: "تميل إلى البدء بحماس كبير، ثم البحث — دون وعي كامل — عن مخرج عندما يصبح الأمر مكرراً أو متطلباً. هذا ليس كسلاً؛ إجاباتك تكشف عقلاً يبحث باستمرار عن الجديد والمحفّز. لكن هذا النمط قد يجعلك تترك مشاريع أو علاقات في لحظة \"الملل\" التي تسبق غالباً أهم التحولات.",
+    advice: "جرّب هذا الأسبوع: عندما تشعر برغبة في \"الهروب\" من شيء بدأته، لا تتوقف ولا تستمر فوراً — فقط أعطِ نفسك 24 ساعة قبل أي قرار. لاحظ إن كان الملل سيختفي من تلقاء نفسه.",
+    question: "ما هو الشيء الذي بدأته بحماس كبير، وتوقفت عنه فجأة دون أن تعرف السبب الحقيقي؟",
+  },
+  C: {
+    name: "الملاحظ الهادئ",
+    tagline: "“ترى أكثر مما تقول... وهذا قد يكون نقطة قوتك المخفية.”",
+    pattern: "تكشف إجاباتك شخصاً يلاحظ تفاصيل دقيقة في الناس والمواقف، لكنه يحتفظ بهذه الملاحظات لنفسه. هذا يجعلك شخصاً يُوثَق به ومستقراً في الظاهر، لكنه قد يخلق مسافة بينك وبين من حولك — فهم لا يعرفون كم تفكر فعلاً، وأنت لا تشاركهم إلا جزءاً صغيراً منك.",
+    advice: "جرّب هذا الأسبوع: شارك ملاحظة واحدة فقط كنت ستحتفظ بها لنفسك عادةً، مع شخص تثق به. لا حاجة لأن تكون \"ملاحظة كبيرة\" — فقط شيء كنت ستصمت عنه.",
+    question: "ما هي آخر ملاحظة دقيقة لاحظتها عن شخص قريب منك، ولم تخبره بها؟",
+  },
+  D: {
+    name: "المثالي المتأمل",
+    tagline: "“تفكيرك أعمق من أفعالك... والمسافة بينهما هي القصة الحقيقية.”",
+    pattern: "تظهر إجاباتك عقلاً يفكر بعمق في المعنى، والعدالة، والصورة الأكبر — أحياناً على حساب الفعل المباشر. تهتم بالآخرين وتفكر في الأمور من زوايا متعددة، لكن هذا التأمل الزائد قد يحوّل القرارات البسيطة إلى عبء، ويجعلك تنتظر \"اللحظة المثالية\" التي قد لا تأتي أبداً.",
+    advice: "جرّب هذا الأسبوع: اختر قراراً صغيراً واحداً كنت تؤجله بسبب \"التفكير فيه أكثر\"، واتخذه في أقل من 5 دقائق — بلا قائمة إيجابيات وسلبيات. راقب شعورك بعد ذلك.",
+    question: "ما هو القرار الصغير الذي تعرف إجابته بالفعل، لكنك تستمر في \"التفكير\" فيه بدلاً من اتخاذه؟",
+  },
+};
+
+/* ======================================================
+   STATE & FLOW
+====================================================== */
+let flatQuestions = [];
+STAGES.forEach((stage, sIdx) => {
+  stage.questions.forEach((q, qIdx) => {
+    flatQuestions.push({
+      stageIdx: sIdx,
+      stageLabel: stage.label,
+      transition: qIdx === 0 ? stage.transition : null,
+      ...q
+    });
+  });
+});
+
+let current = 0;
+let answers = new Array(flatQuestions.length).fill(null);
+let scores = {A:0, B:0, C:0, D:0};
+
+const screenIntro = document.getElementById('screen-intro');
+const screenSurvey = document.getElementById('screen-survey');
+const screenDecode = document.getElementById('screen-decode');
+const screenReport = document.getElementById('screen-report');
+
+const threadEl = document.getElementById('thread');
+const stageLabelEl = document.getElementById('stage-label');
+const transitionEl = document.getElementById('transition-note');
+const qTitleEl = document.getElementById('q-title');
+const qSubEl = document.getElementById('q-sub');
+const optionsEl = document.getElementById('options');
+const btnBack = document.getElementById('btn-back');
+const btnNext = document.getElementById('btn-next');
+
+/* Build progress thread */
+function buildThread(){
+  threadEl.innerHTML = '';
+  flatQuestions.forEach((_, i) => {
+    const seg = document.createElement('div');
+    seg.className = 'thread-seg';
+    threadEl.appendChild(seg);
+  });
+}
+
+function updateThread(){
+  const segs = threadEl.querySelectorAll('.thread-seg');
+  segs.forEach((seg, i) => {
+    seg.classList.remove('done','active');
+    if(i < current) seg.classList.add('done');
+    else if(i === current) seg.classList.add('active');
+  });
+}
+
+function renderQuestion(){
+  const q = flatQuestions[current];
+  updateThread();
+
+  stageLabelEl.textContent = q.stageLabel;
+
+  if(q.transition){
+    transitionEl.textContent = q.transition;
+    transitionEl.classList.remove('hidden');
+  } else {
+    transitionEl.classList.add('hidden');
+  }
+
+  qTitleEl.textContent = q.title;
+  qSubEl.textContent = q.sub || '';
+  qSubEl.style.display = q.sub ? 'block' : 'none';
+
+  optionsEl.innerHTML = '';
+  q.options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'option';
+    btn.style.animationDelay = (0.22 + i*0.06) + 's';
+    if(answers[current] === i) btn.classList.add('selected');
+
+    const numSpan = document.createElement('span');
+    numSpan.className = 'num';
+    numSpan.textContent = ['أ','ب','ج','د'][i];
+
+    const textSpan = document.createElement('span');
+    textSpan.style.flex = '1';
+    textSpan.textContent = opt.text;
+
+    btn.appendChild(textSpan);
+    btn.appendChild(numSpan);
+
+    btn.addEventListener('click', () => selectOption(i));
+    optionsEl.appendChild(btn);
+  });
+
+  btnBack.disabled = (current === 0);
+  updateNextButton();
+
+  // restart entrance animations
+  [qTitleEl, qSubEl, transitionEl].forEach(el=>{
+    el.style.animation = 'none';
+    requestAnimationFrame(()=>{ el.style.animation = ''; });
+  });
+}
+
+function selectOption(i){
+  answers[current] = i;
+  renderQuestion();
+  // auto-advance after short delay for satisfying feel
+  setTimeout(()=>{
+    if(current < flatQuestions.length - 1){
+      current++;
+      renderQuestion();
+    } else {
+      finishSurvey();
+    }
+  }, 380);
+}
+
+function updateNextButton(){
+  if(answers[current] !== null){
+    btnNext.classList.add('ready');
+    btnNext.textContent = (current === flatQuestions.length - 1) ? 'عرض النتيجة' : 'التالي';
+  } else {
+    btnNext.classList.remove('ready');
+  }
+}
+
+btnNext.addEventListener('click', () => {
+  if(answers[current] === null) return;
+  if(current < flatQuestions.length - 1){
+    current++;
+    renderQuestion();
+  } else {
+    finishSurvey();
+  }
+});
+
+btnBack.addEventListener('click', () => {
+  if(current > 0){
+    current--;
+    renderQuestion();
+  }
+});
+
+/* ======================================================
+   SCORING & REPORT
+====================================================== */
+function computeScores(){
+  scores = {A:0,B:0,C:0,D:0};
+  flatQuestions.forEach((q, i) => {
+    const choice = answers[i];
+    if(choice === null) return;
+    const w = q.options[choice].w;
+    for(const key in w){
+      scores[key] += w[key];
+    }
+  });
+}
+
+function topProfile(){
+  let best = 'A', bestScore = -1;
+  for(const key in scores){
+    if(scores[key] > bestScore){
+      bestScore = scores[key];
+      best = key;
+    }
+  }
+  return best;
+}
+
+const decodeLinesContent = [
+  "> reading response stream...",
+  "> mapping behavioral vectors...",
+  "> detecting recurring pattern...",
+  "> cross-referencing blind spots...",
+  "> compiling personal report..."
+];
+
+function finishSurvey(){
+  computeScores();
+  screenSurvey.classList.add('hidden');
+  screenDecode.classList.remove('hidden');
+
+  const linesEl = document.getElementById('decode-lines');
+  const fillEl = document.getElementById('decode-fill');
+  linesEl.innerHTML = '';
+
+  decodeLinesContent.forEach((line, i) => {
+    setTimeout(()=>{
+      const div = document.createElement('div');
+      div.className = 'decode-line';
+      div.textContent = line;
+      linesEl.appendChild(div);
+      requestAnimationFrame(()=> div.classList.add('show'));
+    }, i * 420);
+  });
+
+  requestAnimationFrame(()=>{ fillEl.style.width = '100%'; });
+
+  setTimeout(()=>{
+    showReport();
+  }, decodeLinesContent.length * 420 + 700);
+}
+
+async function showReport(){
+  const profileKey = topProfile();
+  const profile = PROFILES[profileKey];
+  document.getElementById('rep-name').textContent = profile.name;
+  document.getElementById('rep-tagline').textContent = profile.tagline;
+  document.getElementById('rep-pattern').textContent = profile.pattern;
+  document.getElementById('rep-advice').textContent = profile.advice;
+  document.getElementById('rep-question').textContent = profile.question;
+
+  screenDecode.classList.add('hidden');
+  screenReport.classList.remove('hidden');
+
+  await saveResponseAnonymously(profileKey);
+}
+
+/* ======================================================
+   ANONYMOUS RESEARCH STORAGE
+   لا يتم تخزين أي اسم أو بريد إلكتروني أو معرّف شخصي.
+   فقط: رقم تسلسلي عشوائي + الأنماط + رموز الإجابات + الطابع الزمني
+====================================================== */
+async function saveResponseAnonymously(profileKey){
+  try{
+    const record = {
+      respondent: 'r_' + Date.now().toString(36) + Math.random().toString(36).slice(2,7),
+      timestamp: new Date().toISOString(),
+      profile: profileKey,
+      scores: {...scores},
+      answers: answers.map((choiceIdx, qi) => ({
+        q: qi + 1,
+        choice: choiceIdx === null ? null : ['أ','ب','ج','د'][choiceIdx]
+      }))
+    };
+    await window.storage.set('response:' + record.respondent, JSON.stringify(record), true);
+
+    // maintain an index list of all response keys for easy retrieval
+    let indexData = [];
+    try{
+      const idx = await window.storage.get('responses_index', true);
+      if(idx && idx.value) indexData = JSON.parse(idx.value);
+    }catch(e){ indexData = []; }
+    indexData.push(record.respondent);
+    await window.storage.set('responses_index', JSON.stringify(indexData), true);
+  }catch(e){
+    console.error('فشل حفظ النتيجة', e);
+  }
+}
+
+/* ======================================================
+   INIT
+====================================================== */
+document.getElementById('btn-start').addEventListener('click', () => {
+  screenIntro.classList.add('hidden');
+  screenSurvey.classList.remove('hidden');
+  buildThread();
+  renderQuestion();
+});
+
+document.getElementById('btn-restart').addEventListener('click', () => {
+  current = 0;
+  answers = new Array(flatQuestions.length).fill(null);
+  scores = {A:0,B:0,C:0,D:0};
+  screenReport.classList.add('hidden');
+  screenIntro.classList.remove('hidden');
+});
+
+/* ======================================================
+   RESEARCHER DASHBOARD
+   رمز الوصول الافتراضي: midad2026
+   (يمكن تغييره من المتغير ACCESS_CODE أدناه)
+====================================================== */
+const ACCESS_CODE = 'midad2026';
+
+const researcherOverlay = document.getElementById('researcher-overlay');
+const dashLock = document.getElementById('dash-lock');
+const dashContent = document.getElementById('dash-content');
+
+document.getElementById('researcher-toggle').addEventListener('click', () => {
+  researcherOverlay.classList.remove('hidden');
+  dashLock.classList.remove('hidden');
+  dashContent.classList.add('hidden');
+  document.getElementById('dash-pass').value = '';
+  document.getElementById('dash-error').classList.add('hidden');
+});
+
+function closeResearcher(){
+  researcherOverlay.classList.add('hidden');
+}
+document.getElementById('dash-close-lock').addEventListener('click', closeResearcher);
+document.getElementById('dash-close').addEventListener('click', closeResearcher);
+researcherOverlay.addEventListener('click', (e) => {
+  if(e.target === researcherOverlay) closeResearcher();
+});
+
+document.getElementById('dash-unlock').addEventListener('click', unlockDashboard);
+document.getElementById('dash-pass').addEventListener('keydown', (e) => {
+  if(e.key === 'Enter') unlockDashboard();
+});
+
+async function unlockDashboard(){
+  const val = document.getElementById('dash-pass').value;
+  if(val === ACCESS_CODE){
+    dashLock.classList.add('hidden');
+    dashContent.classList.remove('hidden');
+    await loadDashboard();
+  } else {
+    document.getElementById('dash-error').classList.remove('hidden');
+  }
+}
+
+const PROFILE_LABELS = {
+  A: 'المُنجِز القلق',
+  B: 'الباحث الهارب',
+  C: 'الملاحظ الهادئ',
+  D: 'المثالي المتأمل'
+};
+
+let allResponses = [];
+
+async function fetchAllResponses(){
+  let keys = [];
+  try{
+    const idx = await window.storage.get('responses_index', true);
+    if(idx && idx.value) keys = JSON.parse(idx.value);
+  }catch(e){ keys = []; }
+
+  const records = [];
+  for(const respId of keys){
+    try{
+      const res = await window.storage.get('response:' + respId, true);
+      if(res && res.value) records.push(JSON.parse(res.value));
+    }catch(e){ /* skip missing */ }
+  }
+  return records;
+}
+
+async function loadDashboard(){
+  document.getElementById('dash-stats').innerHTML = '<p style="color:var(--parchment-dim); font-size:13px;">جارٍ التحميل...</p>';
+  allResponses = await fetchAllResponses();
+  renderDashboard();
+}
+
+function renderDashboard(){
+  const total = allResponses.length;
+
+  // counts per profile
+  const counts = {A:0,B:0,C:0,D:0};
+  allResponses.forEach(r => { if(counts[r.profile] !== undefined) counts[r.profile]++; });
+
+  // stats cards
+  const statsEl = document.getElementById('dash-stats');
+  let topKey = 'A', topCount = -1;
+  for(const k in counts){ if(counts[k] > topCount){ topCount = counts[k]; topKey = k; } }
+
+  statsEl.innerHTML = `
+    <div class="dash-stat"><b>${total}</b><span>إجمالي المشاركين</span></div>
+    <div class="dash-stat"><b>${total ? PROFILE_LABELS[topKey] : '—'}</b><span>النمط الأكثر تكراراً</span></div>
+    <div class="dash-stat"><b>4</b><span>أنماط شخصية</span></div>
+  `;
+
+  // bars
+  const barsEl = document.getElementById('dash-bars');
+  barsEl.innerHTML = '';
+  Object.keys(PROFILE_LABELS).forEach(key => {
+    const count = counts[key];
+    const pct = total ? Math.round((count/total)*100) : 0;
+    const row = document.createElement('div');
+    row.className = 'dash-bar-row';
+    row.innerHTML = `
+      <div class="dash-bar-label">${PROFILE_LABELS[key]}</div>
+      <div class="dash-bar-track"><div class="dash-bar-fill" style="width:0%" data-pct="${pct}"></div></div>
+      <div class="dash-bar-count">${count} (${pct}%)</div>
+    `;
+    barsEl.appendChild(row);
+  });
+  requestAnimationFrame(()=>{
+    barsEl.querySelectorAll('.dash-bar-fill').forEach(el=>{
+      el.style.width = el.dataset.pct + '%';
+    });
+  });
+}
+
+document.getElementById('dash-refresh').addEventListener('click', loadDashboard);
+
+document.getElementById('dash-export').addEventListener('click', () => {
+  if(!allResponses.length){
+    alert('لا توجد بيانات لتصديرها بعد.');
+    return;
+  }
+
+  const numQuestions = flatQuestions.length;
+  const headers = ['رقم_المشارك', 'التاريخ_والوقت', 'النمط_الناتج',
+    'نقاط_المُنجِز_القلق', 'نقاط_الباحث_الهارب', 'نقاط_الملاحظ_الهادئ', 'نقاط_المثالي_المتأمل'];
+  for(let i=1;i<=numQuestions;i++) headers.push('سؤال_' + i);
+
+  const rows = [headers];
+  allResponses.forEach((r, idx) => {
+    const row = [
+      idx + 1,
+      r.timestamp,
+      PROFILE_LABELS[r.profile] || r.profile,
+      r.scores.A, r.scores.B, r.scores.C, r.scores.D
+    ];
+    for(let i=0;i<numQuestions;i++){
+      const ans = r.answers[i];
+      row.push(ans && ans.choice ? ans.choice : '');
+    }
+    rows.push(row);
+  });
+
+  const csv = rows.map(row =>
+    row.map(cell => {
+      const s = String(cell).replace(/"/g,'""');
+      return /[",\n]/.test(s) ? `"${s}"` : s;
+    }).join(',')
+  ).join('\r\n');
+
+  const blob = new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'نتائج_خوارزميتك_الخفية.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('dash-clear').addEventListener('click', async () => {
+  if(!confirm('سيتم حذف جميع استجابات المشاركين المخزّنة بشكل نهائي. هل أنت متأكد؟')) return;
+  try{
+    const idx = await window.storage.get('responses_index', true);
+    let keys = [];
+    if(idx && idx.value) keys = JSON.parse(idx.value);
+    for(const respId of keys){
+      await window.storage.delete('response:' + respId, true);
+    }
+    await window.storage.delete('responses_index', true);
+    allResponses = [];
+    renderDashboard();
+  }catch(e){
+    alert('حدث خطأ أثناء حذف البيانات.');
+  }
+});
+</script>
+</body>
+</html>
